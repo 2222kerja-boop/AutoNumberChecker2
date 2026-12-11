@@ -19,14 +19,47 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.material.icons.filled.ContentPaste
+import androidx.compose.material.icons.filled.FolderOpen
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -38,7 +71,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -46,6 +78,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.example.autonumberchecker.data.NumberQueueManager
 import com.example.autonumberchecker.data.NumberStatus
 import com.example.autonumberchecker.data.PhoneItem
@@ -76,6 +109,15 @@ fun copyNumberToGboardClipboard(context: Context, number: String, toastText: Str
     clipboard.setPrimaryClip(clip)
     if (toastText != null) {
         Toast.makeText(context, toastText, Toast.LENGTH_SHORT).show()
+    }
+}
+
+fun isAccessibilityServiceEnabled(context: Context): Boolean {
+    if (AutoScreenService.instance != null) return true
+    val am = context.getSystemService(Context.ACCESSIBILITY_SERVICE) as AccessibilityManager
+    val enabledServices = am.getEnabledAccessibilityServiceList(AccessibilityServiceInfo.FEEDBACK_ALL_MASK)
+    return enabledServices.any {
+        it.resolveInfo.serviceInfo.packageName == context.packageName
     }
 }
 
@@ -160,6 +202,87 @@ fun LobbyRobotMascot(modifier: Modifier = Modifier) {
             size = Size(w * 0.36f, h * 0.24f),
             cornerRadius = CornerRadius(w * 0.12f, w * 0.12f)
         )
+    }
+}
+
+@Composable
+fun LobbyStatCard(label: String, count: Int, accentColor: Color, modifier: Modifier = Modifier) {
+    Card(
+        modifier = modifier.border(1.dp, Color(0xFF1A2E44), RoundedCornerShape(14.dp)),
+        colors = CardDefaults.cardColors(containerColor = Color(0xFF101C2B)),
+        shape = RoundedCornerShape(14.dp)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = 10.dp, horizontal = 4.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Text(
+                text = count.toString(),
+                color = accentColor,
+                fontWeight = FontWeight.ExtraBold,
+                fontSize = 18.sp
+            )
+            Text(
+                text = label,
+                color = Color(0xFF90A4AE),
+                fontSize = 11.sp,
+                maxLines = 1
+            )
+        }
+    }
+}
+
+@Composable
+fun LobbyPhoneRow(numberOrder: Int, item: PhoneItem, isActive: Boolean, onSelectNumber: () -> Unit) {
+    val (label, color) = when (item.status) {
+        NumberStatus.PENDING -> "Menunggu" to Color(0xFF90A4AE)
+        NumberStatus.PROCESSING -> "Proses..." to Color(0xFF38E8FF)
+        NumberStatus.VERIFIED -> "OTP Muncul" to Color(0xFF00E676)
+        NumberStatus.SKIPPED -> "Skip" to Color(0xFFFF5252)
+    }
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(if (isActive) Color(0xFF162B42) else Color(0xFF132234))
+            .border(
+                width = if (isActive) 1.dp else 0.dp,
+                color = if (isActive) Color(0xFF38E8FF) else Color.Transparent,
+                shape = RoundedCornerShape(12.dp)
+            )
+            .clickable { onSelectNumber() }
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = "#$numberOrder • ${item.fullIndonesiaNumber}",
+                color = Color.White,
+                fontWeight = FontWeight.Bold,
+                fontSize = 14.sp
+            )
+            Text(
+                text = "Asli: ${item.rawNumber}",
+                color = Color(0xFF78909C),
+                fontSize = 11.sp
+            )
+        }
+        Surface(
+            color = color.copy(alpha = 0.16f),
+            shape = RoundedCornerShape(8.dp)
+        ) {
+            Text(
+                text = label,
+                color = color,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+            )
+        }
     }
 }
 
@@ -481,8 +604,7 @@ fun MainLobbyScreen() {
                         contentPadding = PaddingValues(horizontal = 6.dp)
                     ) {
                         Text(
-                            text = "✕ Skip /
-Cooldown",
+                            text = "✕ Skip / Cooldown",
                             fontWeight = FontWeight.Bold,
                             fontSize = 10.sp,
                             lineHeight = 12.sp,
@@ -581,8 +703,7 @@ Cooldown",
                 ) {
                     Text(
                         text = if (state.totalCount == 0)
-                            "Belum ada nomor dimuat.
-Unggah file .TXT atau ketuk Tempel Nomor untuk mulai memproses nomor Indonesia (+62)."
+                            "Belum ada nomor dimuat. Unggah file .TXT atau ketuk Tempel Nomor untuk mulai memproses nomor Indonesia (+62)."
                         else
                             "Tidak ada nomor di kategori ini.",
                         color = Color(0xFF8FA3B8),
@@ -622,14 +743,27 @@ Unggah file .TXT atau ketuk Tempel Nomor untuk mulai memproses nomor Indonesia (
         AlertDialog(
             onDismissRequest = { showPasteDialog = false },
             containerColor = Color(0xFF101C2B),
-            title = { Text("Tempel Daftar Nomor (+62)", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold) },
+            title = {
+                Text(
+                    text = "Tempel Daftar Nomor (+62)",
+                    color = Color.White,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            },
             text = {
                 OutlinedTextField(
                     value = pasteInputText,
                     onValueChange = { pasteInputText = it },
-                    placeholder = { Text("081234567890
-6285712345678", color = Color(0xFF607D8B)) },
-                    modifier = Modifier.fillMaxWidth().height(150.dp),
+                    placeholder = {
+                        Text(
+                            text = "081234567890 / 6285712345678",
+                            color = Color(0xFF607D8B)
+                        )
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(150.dp),
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedTextColor = Color.White,
                         unfocusedTextColor = Color.White,
@@ -663,95 +797,5 @@ Unggah file .TXT atau ketuk Tempel Nomor untuk mulai memproses nomor Indonesia (
                 }
             }
         )
-    }
-}
-
-@Composable
-fun LobbyStatCard(label: String, count: Int, accentColor: Color, modifier: Modifier = Modifier) {
-    Card(
-        modifier = modifier.border(1.dp, Color(0xFF1A2E44), RoundedCornerShape(14.dp)),
-        colors = CardDefaults.cardColors(containerColor = Color(0xFF101C2B)),
-        shape = RoundedCornerShape(14.dp)
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(vertical = 10.dp, horizontal = 4.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            Text(
-                text = count.toString(),
-                color = accentColor,
-                fontWeight = FontWeight.ExtraBold,
-                fontSize = 18.sp
-            )
-            Text(
-                text = label,
-                color = Color(0xFF90A4AE),
-                fontSize = 11.sp,
-                maxLines = 1
-            )
-        }
-    }
-}
-
-@Composable
-fun LobbyPhoneRow(numberOrder: Int, item: PhoneItem, isActive: Boolean, onSelectNumber: () -> Unit) {
-    val (label, color) = when (item.status) {
-        NumberStatus.PENDING -> "Menunggu" to Color(0xFF90A4AE)
-        NumberStatus.PROCESSING -> "Proses..." to Color(0xFF38E8FF)
-        NumberStatus.VERIFIED -> "OTP Muncul" to Color(0xFF00E676)
-        NumberStatus.SKIPPED -> "Skip" to Color(0xFFFF5252)
-    }
-
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .background(if (isActive) Color(0xFF162B42) else Color(0xFF132234))
-            .border(
-                width = if (isActive) 1.dp else 0.dp,
-                color = if (isActive) Color(0xFF38E8FF) else Color.Transparent,
-                shape = RoundedCornerShape(12.dp)
-            )
-            .clickable { onSelectNumber() }
-            .padding(horizontal = 12.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween
-    ) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = "#$numberOrder • ${item.fullIndonesiaNumber}",
-                color = Color.White,
-                fontWeight = FontWeight.Bold,
-                fontSize = 14.sp
-            )
-            Text(
-                text = "Asli: ${item.rawNumber}",
-                color = Color(0xFF78909C),
-                fontSize = 11.sp
-            )
-        }
-        Surface(
-            color = color.copy(alpha = 0.16f),
-            shape = RoundedCornerShape(8.dp)
-        ) {
-            Text(
-                text = label,
-                color = color,
-                fontSize = 11.sp,
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-            )
-        }
-    }
-}
-
-fun isAccessibilityServiceEnabled(context: Context): Boolean {
-    if (AutoScreenService.instance != null) return true
-    val am = context.getSystemService(Context.ACCESSIBILITY_SERVICE) as AccessibilityManager
-    val enabledServices = am.getEnabledAccessibilityServiceList(AccessibilityServiceInfo.FEEDBACK_ALL_MASK)
-    return enabledServices.any {
-        it.resolveInfo.serviceInfo.packageName == context.packageName
     }
 }
